@@ -2721,6 +2721,54 @@
         }
       }
     },
+    "Force Keyboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制键盘"
+          }
+        }
+      }
+    },
+    "Keyboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘"
+          }
+        }
+      }
+    },
+    "This will force Herdrm to use the specified keyboard locale while ⌘K is open. Turn it off and Herdrm won't switch keyboards.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will force Herdrm to use the specified keyboard locale while ⌘K is open. Turn it off and Herdrm won't switch keyboards."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将在 ⌘K 打开时强制 Herdrm 使用指定的键盘布局。关闭后 Herdrm 不会切换键盘。"
+          }
+        }
+      }
+    },
     "Language": {
       "localizations": {
         "en": {
@@ -3053,6 +3101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成"
+          }
+        }
+      }
+    },
+    "Unpin Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消置顶 Agent"
           }
         }
       }
@@ -7923,6 +7987,22 @@
         }
       }
     },
+    "Pin Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "置顶 Agent"
+          }
+        }
+      }
+    },
     "Pin the folder this Space's project lives in.": {
       "localizations": {
         "en": {
@@ -7935,6 +8015,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "指定此空间的项目所在文件夹。"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已置顶"
           }
         }
       }

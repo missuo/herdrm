@@ -614,6 +614,16 @@ struct SidebarView: View {
         }
     }
 
+    /// The pin beside a pinned agent's name. Decorative: the row's own label says "Pinned".
+    private struct PinMark: View {
+        var body: some View {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 9.5))
+                .foregroundStyle(Theme.textTertiary)
+                .accessibilityHidden(true)
+        }
+    }
+
     private struct AgentRowView: View {
     let entry: AppModel.AgentEntry
     @ObservedObject var model: AppModel
@@ -638,6 +648,7 @@ struct SidebarView: View {
             && model.selectedPane == entry.ref
             && model.selectedShellID == nil
         let unread = model.isUnread(entry)
+        let pinned = model.isPinned(entry)
         Group {
             if compact {
                 HStack(spacing: 6) {
@@ -646,6 +657,7 @@ struct SidebarView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
+                    if pinned { PinMark() }
                     AgentKindBadge(kind: agent.agent)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -665,6 +677,7 @@ struct SidebarView: View {
                         .font(.system(size: 13.5))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
+                    if pinned { PinMark() }
                     Spacer(minLength: 0)
                     AgentStatusGlyph(status: agent.status, unreadDone: unread)
                 }
@@ -738,7 +751,9 @@ struct SidebarView: View {
                 pluginActions: model.session(entry.device.id).pluginActions,
                 grazrReport: model.session(entry.device.id).grazrReport,
                 allowsDrag: draggable,
+                isPinned: pinned,
                 onClick: { model.selectAgent(entry.ref, revealInSidebar: false) },
+                onTogglePin: { model.togglePin(entry) },
                 onRename: { model.agentToRename = entry },
                 onOpenProject: { model.openProject(for: .agent(entry)) },
                 onPluginAction: { model.runPluginAction($0, for: entry) },
@@ -781,7 +796,7 @@ struct SidebarView: View {
         }
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.selectAgent(entry.ref, revealInSidebar: false) }
-        .accessibilityLabel(accessibilityLabel(unread: unread))
+        .accessibilityLabel(accessibilityLabel(unread: unread, pinned: pinned))
         .accessibilityAddTraits(selected ? .isSelected : [])
         // The drag host covers the row. Place this control above it so a
         // footer click opens this agent's history instead of selecting alone.
@@ -805,8 +820,9 @@ struct SidebarView: View {
         }
     }
 
-    private func accessibilityLabel(unread: Bool) -> String {
+    private func accessibilityLabel(unread: Bool, pinned: Bool) -> String {
         var parts = [entry.title]
+        if pinned { parts.append(String(localized: "Pinned")) }
         switch entry.agent.status {
         case .working: parts.append(String(localized: "Working"))
         case .blocked: parts.append(String(localized: "Needs input"))

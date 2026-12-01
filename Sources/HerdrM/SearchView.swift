@@ -8,6 +8,8 @@ struct SearchSheet: View {
     @State private var query = ""
     @State private var highlighted = 0
     @FocusState private var fieldFocused: Bool
+    /// The keyboard to put back when the sheet closes (Force Keyboard).
+    @State private var keyboardToRestore: String?
 
     enum Result: Identifiable {
         case agent(AppModel.AgentEntry)
@@ -23,65 +25,32 @@ struct SearchSheet: View {
         }
     }
 
-    private var results: [Result] {
+    private func computeResults() -> [Result] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let agents = model.devices.flatMap { device in
             model.session(device.id).agents.map { model.agentEntry(device: device, agent: $0) }
         }.filter { entry in
-            q.isEmpty
-                || entry.title.lowercased().contains(q)
-                || entry.agent.title.lowercased().contains(q)
-                || entry.agent.agent.lowercased().contains(q)
-                || (entry.agent.name?.lowercased().contains(q) ?? false)
-                || (entry.tabLabel?.lowercased().contains(q) ?? false)
-                || (entry.agent.terminalTitleStripped ?? entry.agent.terminalTitle)?
-                    .lowercased().contains(q) == true
-                || entry.device.name.lowercased().contains(q)
-                || model.spaceName(deviceID: entry.device.id, workspaceID: entry.agent.workspaceID)
-                    .lowercased().contains(q)
+            q.isEmpty || entry.title.lowercased().contains(q)
         }
         let spaces = model.devices.flatMap { device in
             model.session(device.id).workspaces.map { AppModel.SpaceEntry(device: device, workspace: $0) }
         }.filter { entry in
-            q.isEmpty
-                || entry.workspace.label.lowercased().contains(q)
-                || entry.device.name.lowercased().contains(q)
+            q.isEmpty || entry.workspace.label.lowercased().contains(q)
         }
         let terminals = model.devices.flatMap { model.terminalEntries(for: $0) }.filter { entry in
-            q.isEmpty
-                || entry.title.lowercased().contains(q)
-                || (entry.pane.cwd?.lowercased().contains(q) ?? false)
-                || (entry.tab?.label.lowercased().contains(q) ?? false)
-                || entry.device.name.lowercased().contains(q)
-                || model.spaceName(deviceID: entry.device.id, workspaceID: entry.pane.workspaceID)
-                    .lowercased().contains(q)
+            q.isEmpty || entry.title.lowercased().contains(q)
         }
-        // Sidebar follows herdr tab order so drag-reorder sticks. ⌘K still
-        // ranks by urgency: needs input, unread, working, then the rest.
-        let ranked = agents.sorted {
-            let r0 = searchRank($0)
-            let r1 = searchRank($1)
-            if r0 != r1 { return r0 < r1 }
-            return ($0.agent.revision ?? 0) > ($1.agent.revision ?? 0)
-        }
+        // Sidebar follows herdr tab order so drag-reorder sticks. ⌘K lists
+        // agents by recency: the one opened or changed last comes first.
+        let ranked = model.agentsByRecency(agents)
         return ranked.map(Result.agent) + terminals.map(Result.terminal) + spaces.map(Result.space)
     }
 
-    private func searchRank(_ entry: AppModel.AgentEntry) -> Int {
-        // An unread result ranks the same whether it reads done, idle or unknown.
-        let status = entry.agent.status
-        if status != .blocked, status != .working, model.isUnread(entry) { return 1 }
-        switch status {
-        case .blocked: return 0
-        case .working: return 2
-        case .done: return 3
-        case .idle: return 4
-        case .unknown: return 5
-        }
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
+        // Once per render: the filter walks every device, and the key handlers
+        // and rows below all read the same list.
+        let results = computeResults()
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 13))
@@ -90,7 +59,9 @@ struct SearchSheet: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .focused($fieldFocused)
-                    .onSubmit { chooseHighlighted() }
+                    .onSubmit {
+                        if results.indices.contains(highlighted) { choose(results[highlighted]) }
+                    }
                     .onKeyPress(.downArrow) {
                         highlighted = min(highlighted + 1, max(results.count - 1, 0))
                         return .handled
@@ -118,7 +89,7 @@ struct SearchSheet: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(spacing: 1) {
+                        LazyVStack(spacing: 1) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
                                 row(result, isHighlighted: index == highlighted)
                                     .onTapGesture { choose(result) }
@@ -154,7 +125,14 @@ struct SearchSheet: View {
             .frame(height: 28)
         }
         .frame(width: 440)
-        .onAppear { fieldFocused = true }
+        .onAppear {
+            fieldFocused = true
+            keyboardToRestore = SearchKeyboard.engage()
+        }
+        .onDisappear {
+            SearchKeyboard.release(keyboardToRestore)
+            keyboardToRestore = nil
+        }
         .onChange(of: query) { _, _ in highlighted = 0 }
     }
 
@@ -190,11 +168,6 @@ struct SearchSheet: View {
                 .fill(isHighlighted ? AnyShapeStyle(Theme.itemWashSelected) : AnyShapeStyle(.clear))
         )
         .contentShape(Rectangle())
-    }
-
-    private func chooseHighlighted() {
-        guard results.indices.contains(highlighted) else { return }
-        choose(results[highlighted])
     }
 
     private func choose(_ result: Result) {
