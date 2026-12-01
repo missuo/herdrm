@@ -243,6 +243,26 @@ final class SidebarHarness {
         settle(seconds: 0.8) // a sheet slides in
     }
 
+    /// Titles in the menu a right-click on an agent's row opens.
+    func agentMenu(_ title: String) throws -> [String] {
+        try paneRowMenu(title).items.map { $0.isSeparatorItem ? "-" : $0.title }
+    }
+
+    /// Right-click an agent's row and choose `item` from its menu.
+    func chooseFromAgentMenu(_ title: String, _ item: String) throws {
+        let menu = try paneRowMenu(title)
+        let index = menu.indexOfItem(withTitle: item)
+        XCTAssertNotEqual(index, -1, "no \(item) in \(menu.items.map(\.title))")
+        guard index != -1 else { return }
+        menu.performActionForItem(at: index)
+        settle()
+    }
+
+    /// What VoiceOver reads for a pane's row.
+    func paneRowLabel(_ title: String) throws -> String {
+        try paneTitle(title).name ?? ""
+    }
+
     /// Close whatever sheet is attached, as Cancel does.
     func dismissSheet() {
         model.showNewAgent = false
@@ -329,6 +349,15 @@ final class SidebarHarness {
             with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         return try XCTUnwrap(target.menu(for: rightDown), "no menu on \(space)")
+    }
+
+    /// The menu AppKit asks the view under a pane row for on a right-click.
+    private func paneRowMenu(_ title: String) throws -> NSMenu {
+        let (point, target) = try hit(atScreen: paneRowFrame(title))
+        let rightDown = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        return try XCTUnwrap(target.menu(for: rightDown), "no menu on \(title)")
     }
 
     /// The widest element named for the space: its title, or the row content holding it.
@@ -564,7 +593,7 @@ final class SidebarHarness {
     // MARK: - Fake data
 
     private static func fakeModel(spaces: Int, agents: Int, terminals: Int, agentTokens: [String: String]?, agentKinds: [String], device: Device, attentionDefaults: UserDefaults) throws -> AppModel {
-        let model = AppModel(attentionDefaults: attentionDefaults)
+        let model = AppModel(attentionDefaults: attentionDefaults, sidebarDefaults: attentionDefaults)
         model.devices = device == .local ? [device] : [.local, device]
         var state = DeviceSessionState()
         state.workspaces = try (0..<spaces).map { i in

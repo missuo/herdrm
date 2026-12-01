@@ -56,6 +56,19 @@ enum BrandIconLoader {
     /// Maps a herdr agent kind ("claude", "codex", "grok", …) to a bundled icon resource,
     /// preferring the brand-color variant when one is bundled.
     static func agentIcon(for kind: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = agentIconCache[kind] { return cached }
+        let resolved = resolveAgentIcon(for: kind)
+        agentIconCache[kind] = .some(resolved)
+        return resolved
+    }
+
+    /// The bundle's contents never change, so a kind resolves once — the lookup
+    /// hits the file system and runs for every row of every ⌘K keystroke.
+    private static var agentIconCache: [String: String?] = [:]
+
+    private static func resolveAgentIcon(for kind: String) -> String? {
         let normalized = kind.lowercased().replacingOccurrences(of: "_", with: "-")
         let map: [String: String] = [
             "claude": "claude", "claude-code": "claude",

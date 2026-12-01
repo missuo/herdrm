@@ -107,7 +107,9 @@ struct AgentRowDragHost: View {
     let pluginActions: [PluginActionGroup]
     let grazrReport: GrazrReport?
     var allowsDrag = true
+    let isPinned: Bool
     let onClick: () -> Void
+    let onTogglePin: () -> Void
     let onRename: () -> Void
     let onOpenProject: () -> Void
     let onPluginAction: (PluginAction) -> Void
@@ -147,6 +149,10 @@ struct AgentRowDragHost: View {
     /// plugin: grazr's account swap, agent-quota's refresh, …
     private var menuItems: [SidebarContextMenuItem] {
         var items: [SidebarContextMenuItem] = [
+            .item(
+                title: isPinned ? String(localized: "Unpin Agent") : String(localized: "Pin Agent"),
+                action: onTogglePin
+            ),
             .item(title: String(localized: "Rename Agent…"), action: onRename),
             .item(title: String(localized: "Project…"), action: onOpenProject),
         ]

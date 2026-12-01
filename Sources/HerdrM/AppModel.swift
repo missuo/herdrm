@@ -455,9 +455,12 @@ final class AppModel: ObservableObject {
     private var modelSwitchChecked: [UUID: Set<String>] = [:]
 
     init(recentPanesDefaults: UserDefaults = .standard, attentionDefaults: UserDefaults = .standard,
-         deviceStore: DeviceStore = DeviceStore()) {
+         sidebarDefaults: UserDefaults = .standard, deviceStore: DeviceStore = DeviceStore()) {
         store = deviceStore
         self.attentionDefaults = attentionDefaults
+        self.sidebarDefaults = sidebarDefaults
+        pinnedAgents = Set(sidebarDefaults.stringArray(forKey: Self.pinnedAgentsKey) ?? [])
+        agentActivity = AgentActivity.load(from: sidebarDefaults)
         let attention = AgentAttentionState.load(from: attentionDefaults)
         savedAttention = attention
         unreadAgents = attention.unread
@@ -833,6 +836,51 @@ final class AppModel: ObservableObject {
 
     func isSpaceExpanded(_ entry: SpaceEntry) -> Bool { !collapsedSpaces.contains(entry.id) }
 
+    // MARK: - Pinned agents and recent activity
+
+    private let sidebarDefaults: UserDefaults
+
+    /// Agents pinned to the top of the Agents section, by `AgentEntry.id`
+    /// (device and pane). Ids of agents that have since closed stay; they are
+    /// a few bytes and never match a row.
+    @Published private(set) var pinnedAgents: Set<String> = []
+    static let pinnedAgentsKey = "sidebar.pinnedAgents"
+
+    /// When each agent was last opened or changed, for ⌘K's recency order.
+    private var agentActivity = AgentActivity()
+
+    func isPinned(_ entry: AgentEntry) -> Bool { pinnedAgents.contains(entry.id) }
+
+    func togglePin(_ entry: AgentEntry) {
+        if pinnedAgents.contains(entry.id) {
+            pinnedAgents.remove(entry.id)
+        } else {
+            pinnedAgents.insert(entry.id)
+        }
+        sidebarDefaults.set(Array(pinnedAgents).sorted(), forKey: Self.pinnedAgentsKey)
+    }
+
+    func recordActivity(on entry: AgentEntry, at date: Date = Date()) {
+        recordActivity(key: entry.id, at: date)
+    }
+
+    private func recordActivity(key: String, at date: Date) {
+        agentActivity.touch(key, at: date)
+        agentActivity.save(to: sidebarDefaults)
+    }
+
+    private func observeActivity(_ agents: [AgentInfo], deviceID: UUID) {
+        let panes = agents.map { AgentActivity.PaneState(paneID: $0.paneID, status: $0.status, revision: $0.revision) }
+        if agentActivity.observe(deviceID: deviceID, panes: panes, now: Date()) {
+            agentActivity.save(to: sidebarDefaults)
+        }
+    }
+
+    /// ⌘K's agent order: the most recently opened or changed first.
+    func agentsByRecency(_ entries: [AgentEntry]) -> [AgentEntry] {
+        agentActivity.ordered(entries) { $0.id }
+    }
+
     func toggleSpaceExpanded(_ entry: SpaceEntry) {
         if collapsedSpaces.contains(entry.id) {
             collapsedSpaces.remove(entry.id)
@@ -915,7 +963,24 @@ final class AppModel: ObservableObject {
 
     /// The Agents section: agent mains with everything split off them, plus
     /// agents split off a shell.
-    var agentSectionRows: [SidebarRow] { sectionRows(agents: true) }
+    /// Pinned agents come first, each with whatever is split off its tab, the
+    /// others keep their order below.
+    var agentSectionRows: [SidebarRow] {
+        let rows = sectionRows(agents: true)
+        guard !pinnedAgents.isEmpty else { return rows }
+        var blocks: [[SidebarRow]] = []
+        for row in rows {
+            if row.indent == 0 || blocks.isEmpty {
+                blocks.append([row])
+            } else {
+                blocks[blocks.count - 1].append(row)
+            }
+        }
+        let isPinned: ([SidebarRow]) -> Bool = { block in
+            block.contains { $0.agent.map(self.isPinned) ?? false }
+        }
+        return (blocks.filter(isPinned) + blocks.filter { !isPinned($0) }).flatMap { $0 }
+    }
     /// The Terminals section: shell mains with the shells split off them.
     var terminalSectionRows: [SidebarRow] { sectionRows(agents: false) }
 
@@ -1521,6 +1586,7 @@ final class AppModel: ObservableObject {
     private func recordRecentPane(_ pane: PaneRef) {
         recentPanes = RecentPanes.recording(RecentPane(deviceID: pane.deviceID, paneID: pane.paneID), into: recentPanes)
         RecentPanes.save(recentPanes, to: recentPanesDefaults)
+        recordActivity(key: AgentActivity.key(deviceID: pane.deviceID, paneID: pane.paneID), at: Date())
     }
 
     private func pruneRecentPanes(deviceID: UUID, keeping paneIDs: Set<String>) {
@@ -2460,6 +2526,7 @@ final class AppModel: ObservableObject {
             previousStatuses[deviceID] = Dictionary(
                 uniqueKeysWithValues: snapshot.agents.map { ($0.paneID, $0.status) }
             )
+            observeActivity(snapshot.agents, deviceID: deviceID)
             sessions[deviceID]?.agents = snapshot.agents
             sessions[deviceID]?.workspaces = snapshot.workspaces
             sessions[deviceID]?.tabs = TabReorder.ordered(
@@ -2609,6 +2676,7 @@ final class AppModel: ObservableObject {
         var nextStatuses = previous
         nextStatuses[paneID] = status
         previousStatuses[deviceID] = nextStatuses
+        recordActivity(key: AgentActivity.key(deviceID: deviceID, paneID: paneID), at: Date())
         statusGenerations[deviceID, default: 0] &+= 1
         sessions[deviceID] = state
         return true

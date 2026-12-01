@@ -785,6 +785,9 @@ struct AppearanceSettingsView: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.system.rawValue
     @AppStorage(SidebarDefaults.groupBySpaceKey) private var groupSidebarBySpace = false
     @AppStorage(SidebarDefaults.statusSymbolsKey) private var statusSymbols = false
+    @AppStorage(SearchKeyboard.enabledKey) private var forceKeyboard = false
+    @AppStorage(SearchKeyboard.layoutKey) private var forcedKeyboardLayout = ""
+    @State private var installedKeyboards: [KeyboardLayout] = []
 
     var body: some View {
         Form {
@@ -819,6 +822,34 @@ struct AppearanceSettingsView: View {
                 }
             }
             .accessibilityIdentifier("settings.statusSymbols")
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Toggle("Force Keyboard", isOn: $forceKeyboard)
+                        .accessibilityIdentifier("settings.forceKeyboard")
+                    Picker("Keyboard", selection: $forcedKeyboardLayout) {
+                        ForEach(SearchKeyboard.choices(installed: installedKeyboards, selected: forcedKeyboardLayout)) { layout in
+                            Text(verbatim: layout.name).tag(layout.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Keyboard")
+                    .accessibilityIdentifier("settings.forceKeyboardLayout")
+                    .fixedSize()
+                    .disabled(!forceKeyboard)
+                }
+                Text("This will force Herdrm to use the specified keyboard locale while ⌘K is open. Turn it off and Herdrm won't switch keyboards.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .onAppear {
+                installedKeyboards = SystemKeyboardInputSources.installed()
+                if forcedKeyboardLayout.isEmpty,
+                   let fallback = SearchKeyboard.defaultLayoutID(installed: installedKeyboards) {
+                    forcedKeyboardLayout = fallback
+                }
+            }
 
             LabeledContent("Language") {
                 HStack(spacing: 8) {
