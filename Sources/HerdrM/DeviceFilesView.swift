@@ -17,17 +17,39 @@ final class DeviceFileBrowserModel: ObservableObject {
     private var service = DeviceFileService(device: .local)
     private var generation = 0
     private let listDirectory: @MainActor (DeviceFileService, String, Bool) async throws -> DeviceDirectoryListing
+    private let quickLook: QuickLookPresenting
 
     init(
         listDirectory: @escaping @MainActor (DeviceFileService, String, Bool) async throws -> DeviceDirectoryListing = {
             try await $0.listDirectory(at: $1, includingHidden: $2)
-        }
+        },
+        quickLook: QuickLookPresenting = QuickLookPreviewer.shared
     ) {
         self.listDirectory = listDirectory
+        self.quickLook = quickLook
     }
 
     var selectedEntries: [DeviceFileEntry] {
         entries.filter { $0.kind == .regularFile && selectedPaths.contains($0.path) }
+    }
+
+    /// Quick Look reads files off this Mac's disk, so only the Local pane has anything to preview.
+    private var quickLookURLs: [URL] {
+        guard device.isLocal else { return [] }
+        return selectedEntries.map { URL(fileURLWithPath: $0.path) }
+    }
+
+    var canQuickLook: Bool { !quickLookURLs.isEmpty }
+
+    func toggleQuickLook() {
+        let urls = quickLookURLs
+        guard !urls.isEmpty else { return }
+        quickLook.toggle(urls, owner: self)
+    }
+
+    /// Keeps an open preview on what is selected now.
+    func selectionChanged() {
+        quickLook.update(quickLookURLs, owner: self)
     }
 
     func configure(for device: Device) async {
@@ -361,6 +383,18 @@ struct DeviceFilePane: View {
             if browser.isLoading {
                 ProgressView().controlSize(.small)
             }
+            if device.isLocal {
+                Button {
+                    browser.toggleQuickLook()
+                } label: {
+                    Image(systemName: "eye.circle")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.textTertiary)
+                .disabled(!browser.canQuickLook)
+                .accessibilityLabel("Quick Look")
+                .help("Quick Look (Space)")
+            }
             Button {
                 Task { await browser.toggleHidden() }
             } label: {
@@ -485,6 +519,12 @@ struct DeviceFilePane: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .onKeyPress(.space) {
+            guard browser.canQuickLook else { return .ignored }
+            browser.toggleQuickLook()
+            return .handled
+        }
+        .onChange(of: browser.selectedPaths) { browser.selectionChanged() }
         .environment(\.defaultMinListRowHeight, 28)
         .accessibilityLabel("Files in \(title)")
         .overlay {

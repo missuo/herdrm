@@ -58,12 +58,13 @@ final class DeviceFileSortUIUXTests: XCTestCase {
 /// events through AppKit hit-testing. No server or SSH connection is needed.
 @MainActor
 final class DeviceFilesHarness {
-    let left = DeviceFileBrowserModel()
+    let left: DeviceFileBrowserModel
     let right = DeviceFileBrowserModel()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("herdrm-files-\(UUID().uuidString)")
     private let window: NSWindow
 
-    init() async throws {
+    init(quickLook: QuickLookPresenting = QuickLookPreviewer.shared) async throws {
+        left = DeviceFileBrowserModel(quickLook: quickLook)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 360),
                           styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

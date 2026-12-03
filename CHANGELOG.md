@@ -11,6 +11,8 @@ the Sparkle update description — a release without a section here fails CI.
 
 ### Added
 
+- **Quick Look in Files.** Select files in the Local pane and press Space, or click the Quick Look button in the pane header, to preview them in the system's Quick Look window; Space again closes it, and changing the selection updates it. Remote files are on another machine, so only the Local pane previews.
+
 - **Terminal themes.** Settings → Terminal → *Theme* picks from 485 built-in themes (iTerm2-Color-Schemes), any theme in `~/.config/ghostty/themes`, or a Ghostty theme file you import. The terminal previews a theme as soon as you pick it, and the area around the terminal takes the theme's background. *HerdrM Default* keeps the current palette, which follows light/dark mode. *Import from Ghostty…* now also brings over the `theme` from your Ghostty config. ([#77](https://github.com/missuo/herdrm/issues/77))
 
 ## [0.7.3] - 2026-11-12
