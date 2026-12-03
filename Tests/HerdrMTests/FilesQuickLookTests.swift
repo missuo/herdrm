@@ -4,12 +4,14 @@ import Testing
 @testable import herdrm
 
 /// Files → Quick Look: Space or the pane's Quick Look button previews the
-/// selected local files. A remote file is not on this Mac, so there is nothing to preview.
+/// selected local files. (Remote files are in FilesQuickLookRemoteTests.)
 @MainActor
 final class FakeQuickLook: QuickLookPresenting {
     private(set) var toggled: [[URL]] = []
     private(set) var updated: [[URL]] = []
     var isVisible = false
+
+    func isShowing(owner: AnyObject) -> Bool { isVisible }
 
     func toggle(_ urls: [URL], owner: AnyObject) {
         toggled.append(urls)
@@ -58,17 +60,6 @@ struct FilesQuickLookTests {
         browser.toggleQuickLook()
 
         #expect(preview.toggled == [[URL(fileURLWithPath: "/work/a.png"), URL(fileURLWithPath: "/work/b.pdf")]])
-    }
-
-    @Test func aRemoteFileCannotBePreviewed() async {
-        let preview = FakeQuickLook()
-        let remote = Device(name: "R", kind: .ssh(target: "u@h"))
-        let browser = await browser(remote, preview: preview)
-        browser.selectedPaths = ["/work/a.png"]
-
-        #expect(!browser.canQuickLook)
-        browser.toggleQuickLook()
-        #expect(preview.toggled.isEmpty)
     }
 
     @Test func changingTheSelectionUpdatesAnOpenPreview() async {

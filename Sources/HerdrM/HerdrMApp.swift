@@ -31,6 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             KeychainServiceMigration.migrateIfNeeded()
             // Herdrm on iPhone reaches this Mac through the relay while it's on.
             MainActor.assumeIsolated { RelayHostController.shared.startIfEnabled() }
+            // Files → Quick Look's copies of remote files only live for a session.
+            QuickLookCache.purge()
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+            ) { _ in QuickLookCache.purge() }
         }
 
         // `pkill herdrm` (and launchd) send SIGTERM, whose default action ends the

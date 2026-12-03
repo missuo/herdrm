@@ -5073,6 +5073,22 @@
         }
       }
     },
+    "Quick Look skips files over 100 MB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look skips files over 100 MB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速查看不会预览超过 100 MB 的文件。"
+          }
+        }
+      }
+    },
     "Refresh": {
       "localizations": {
         "en": {
