@@ -7,6 +7,10 @@ the Sparkle update description — a release without a section here fails CI.
 
 ## [Unreleased]
 
+### Added
+
+- **Quick Look in Files.** Select files in either pane and press Space, or click the Quick Look button in the pane header, to preview them in the system's Quick Look window; Space again closes it, and changing the selection updates it. A remote file is first copied into the system cache (the first one opens the preview, the rest join it); Space while it downloads cancels. Files over 100 MB are skipped, and the cache is emptied at launch and quit.
+
 ## [0.7.4] - 2026-11-13
 
 ### Added

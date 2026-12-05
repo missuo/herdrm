@@ -13,26 +13,140 @@ final class DeviceFileBrowserModel: ObservableObject {
     @Published var includesHidden = false
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
+    /// A remote file is being copied for Quick Look.
+    @Published private(set) var isPreparingQuickLook = false
 
     private var service = DeviceFileService(device: .local)
     private var generation = 0
     private let listDirectory: @MainActor (DeviceFileService, String, Bool) async throws -> DeviceDirectoryListing
+    private let quickLook: QuickLookPresenting
+    private let quickLookDownload: @MainActor (DeviceFileService, String, URL) async throws -> URL
+    private let quickLookCache: URL
+    private var quickLookTask: Task<Void, Never>?
 
     init(
         listDirectory: @escaping @MainActor (DeviceFileService, String, Bool) async throws -> DeviceDirectoryListing = {
             try await $0.listDirectory(at: $1, includingHidden: $2)
-        }
+        },
+        quickLook: QuickLookPresenting = QuickLookPreviewer.shared,
+        quickLookDownload: @escaping @MainActor (DeviceFileService, String, URL) async throws -> URL = {
+            try await $0.downloadFile(at: $1, toLocalDirectory: $2, conflictPolicy: .replace)
+        },
+        quickLookCache: URL = QuickLookCache.root
     ) {
         self.listDirectory = listDirectory
+        self.quickLook = quickLook
+        self.quickLookDownload = quickLookDownload
+        self.quickLookCache = quickLookCache
     }
 
     var selectedEntries: [DeviceFileEntry] {
         entries.filter { $0.kind == .regularFile && selectedPaths.contains($0.path) }
     }
 
+    private var quickLookLocalURLs: [URL] {
+        selectedEntries.map { URL(fileURLWithPath: $0.path) }
+    }
+
+    /// Cancelling a download in progress stays possible, so the button is usable then too.
+    var canQuickLook: Bool { isPreparingQuickLook || !selectedEntries.isEmpty }
+
+    /// Space / the Quick Look button: opens the preview, closes it, or cancels a download in progress.
+    func toggleQuickLook() {
+        if isPreparingQuickLook {
+            cancelQuickLook()
+            return
+        }
+        if device.isLocal {
+            let urls = quickLookLocalURLs
+            guard !urls.isEmpty else { return }
+            quickLook.toggle(urls, owner: self)
+        } else if quickLook.isShowing(owner: self) {
+            quickLook.toggle([], owner: self)
+        } else {
+            prepareRemotePreview(opening: true)
+        }
+    }
+
+    /// Keeps an open preview on what is selected now.
+    func selectionChanged() {
+        if device.isLocal {
+            quickLook.update(quickLookLocalURLs, owner: self)
+        } else if quickLook.isShowing(owner: self) {
+            cancelQuickLook()
+            prepareRemotePreview(opening: false)
+        }
+    }
+
+    /// For tests: returns when the copy in progress has finished or been cancelled.
+    func waitForQuickLook() async {
+        await quickLookTask?.value
+    }
+
+    private func cancelQuickLook() {
+        quickLookTask?.cancel()
+        quickLookTask = nil
+        isPreparingQuickLook = false
+    }
+
+    /// Copies the selected remote files to the cache one by one. The first to arrive opens
+    /// Quick Look (or, when it is already open, replaces what it shows); the rest join it.
+    private func prepareRemotePreview(opening: Bool) {
+        let entries = selectedEntries
+        guard !entries.isEmpty else { return }
+        error = nil
+        let previewable = entries.filter { ($0.size ?? 0) <= QuickLookCache.sizeLimit }
+        if previewable.count < entries.count {
+            error = String(localized: "Quick Look skips files over 100 MB.")
+        }
+        guard !previewable.isEmpty else { return }
+
+        isPreparingQuickLook = true
+        let service = service
+        let deviceID = device.id
+        quickLookTask = Task { [weak self] in
+            var copies: [URL] = []
+            var opened = !opening
+            for entry in previewable {
+                guard let self, !Task.isCancelled else { return }
+                do {
+                    let copy = try await self.copyForQuickLook(entry, service: service, deviceID: deviceID)
+                    guard !Task.isCancelled else { return }
+                    copies.append(copy)
+                    if opened {
+                        self.quickLook.update(copies, owner: self)
+                    } else {
+                        self.quickLook.toggle(copies, owner: self)
+                        opened = true
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.error = error.localizedDescription
+                }
+            }
+            self?.isPreparingQuickLook = false
+            self?.quickLookTask = nil
+        }
+    }
+
+    private func copyForQuickLook(_ entry: DeviceFileEntry, service: DeviceFileService, deviceID: UUID) async throws -> URL {
+        guard let directory = QuickLookCache.directory(root: quickLookCache, deviceID: deviceID, remotePath: entry.path) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let existing = directory.appendingPathComponent(entry.name)
+        if QuickLookCache.isCurrent(existing, entry: entry) { return existing }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let copy = try await quickLookDownload(service, entry.path, directory)
+        if let modified = entry.modificationDate {
+            try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: copy.path)
+        }
+        return copy
+    }
+
     func configure(for device: Device) async {
         guard self.device.id != device.id || entries.isEmpty else { return }
         generation += 1
+        cancelQuickLook()
         self.device = device
         service = DeviceFileService(device: device)
         currentPath = "~"
@@ -362,6 +476,20 @@ struct DeviceFilePane: View {
                 ProgressView().controlSize(.small)
             }
             Button {
+                browser.toggleQuickLook()
+            } label: {
+                if browser.isPreparingQuickLook {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "eye.circle")
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.textTertiary)
+            .disabled(!browser.canQuickLook)
+            .accessibilityLabel("Quick Look")
+            .help("Quick Look (Space)")
+            Button {
                 Task { await browser.toggleHidden() }
             } label: {
                 Image(systemName: browser.includesHidden ? "eye" : "eye.slash")
@@ -485,6 +613,12 @@ struct DeviceFilePane: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .onKeyPress(.space) {
+            guard browser.canQuickLook else { return .ignored }
+            browser.toggleQuickLook()
+            return .handled
+        }
+        .onChange(of: browser.selectedPaths) { browser.selectionChanged() }
         .environment(\.defaultMinListRowHeight, 28)
         .accessibilityLabel("Files in \(title)")
         .overlay {
