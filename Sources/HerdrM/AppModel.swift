@@ -530,9 +530,18 @@ final class AppModel: ObservableObject {
     /// The live record wins even while its kind is nil, so an agent restarted
     /// in the same pane does not inherit the previous agent's paste policy.
     func attachmentCapabilities(for entry: AgentEntry) -> AgentAttachmentCapabilities? {
-        let session = session(entry.device.id)
-        let agentKind = session.agents.first { $0.paneID == entry.agent.paneID }?.agentKindRaw
-        return session.attachmentCapabilities.capabilities(for: agentKind)
+        attachmentCapabilities(deviceID: entry.device.id, paneID: entry.agent.paneID)
+    }
+
+    /// By pane, so a shell session that is now running Claude follows Claude's
+    /// policy too: it was attached as a terminal, but herdr lists an agent in it.
+    func attachmentCapabilities(deviceID: UUID, paneID: String) -> AgentAttachmentCapabilities? {
+        let session = session(deviceID)
+        return session.attachmentCapabilities.capabilities(for: liveAgentKind(deviceID: deviceID, paneID: paneID))
+    }
+
+    func liveAgentKind(deviceID: UUID, paneID: String) -> String? {
+        session(deviceID).agents.first { $0.paneID == paneID }?.agentKindRaw
     }
 
     var filteredDevice: Device? {

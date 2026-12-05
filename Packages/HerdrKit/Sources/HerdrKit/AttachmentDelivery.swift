@@ -180,4 +180,17 @@ public enum AgentAttachmentDeliveryPolicy {
                 ?? .unsupported
         }
     }
+
+    /// ⌘V with an image on the clipboard. A pane with no policy (a plain shell, an
+    /// agent herdr has not named) and no text to paste would otherwise do nothing at
+    /// all, so the image goes to the device and its path is typed, as a drop does.
+    public static func imagePasteAction(
+        capabilities: AgentAttachmentCapabilities?,
+        deviceKind: Device.Kind,
+        hasText: Bool
+    ) -> AgentAttachmentDeliveryAction {
+        let action = action(capabilities: capabilities, deviceKind: deviceKind, source: .imageData)
+        if action == .unsupported, !hasText { return .devicePaths(.shellQuoted) }
+        return action
+    }
 }

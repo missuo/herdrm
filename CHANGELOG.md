@@ -7,6 +7,10 @@ the Sparkle update description — a release without a section here fails CI.
 
 ## [Unreleased]
 
+### Fixed
+
+- **⌘V of an image works in a session where you started Claude by hand.** A session opened as a shell and then running Claude was treated as a plain terminal, so an image on the clipboard pasted nothing. It now follows herdr's agent for that pane (Claude gets the clipboard on this Mac, or the image is uploaded and its path typed on a remote host). A pane with no agent at all also takes the image as a path instead of silently doing nothing, unless the clipboard has text to paste.
+
 ## [0.7.4] - 2026-11-13
 
 ### Added
