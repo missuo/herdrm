@@ -875,10 +875,8 @@ struct DetailView: View {
         isSelected: Bool,
         inTabLayout: Bool
     ) -> some View {
-        let attachmentCapabilities: AgentAttachmentCapabilities? = {
-            guard case .agent(let agentEntry) = session else { return nil }
-            return model.attachmentCapabilities(for: agentEntry)
-        }()
+        // By pane for terminals too: Claude started in a shell session is an agent to herdr.
+        let attachmentCapabilities = model.attachmentCapabilities(deviceID: session.device.id, paneID: session.ref.paneID)
         ZStack {
             AttachTerminalView(
                 device: session.device,
@@ -887,7 +885,7 @@ struct DetailView: View {
                 workingDirectory: model.workingDirectory(for: session.ref),
                 serverVersion: model.serverVersion(deviceID: session.device.id),
                 attachmentCapabilities: attachmentCapabilities,
-                agentKind: { if case .agent(let agentEntry) = session { agentEntry.agent.agentKindRaw } else { nil } }(),
+                agentKind: model.liveAgentKind(deviceID: session.device.id, paneID: session.ref.paneID),
                 fontName: terminalFontName,
                 fontSize: terminalFontSize,
                 thinStrokes: terminalThinStrokes,

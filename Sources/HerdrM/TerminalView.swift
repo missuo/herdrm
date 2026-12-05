@@ -1954,10 +1954,10 @@ final class LineBreakTerminalView: AppTerminalView {
             return
         }
 
-        let action = AgentAttachmentDeliveryPolicy.action(
+        let action = AgentAttachmentDeliveryPolicy.imagePasteAction(
             capabilities: attachmentCapabilities,
             deviceKind: attachmentDeviceKind,
-            source: .imageData
+            hasText: pasteboard.string(forType: .string)?.isEmpty == false
         )
         switch action {
         case .unsupported:
