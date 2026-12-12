@@ -197,6 +197,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var sidebarSelectionGeneration = 0
     @Published var selectedPane: PaneRef? {
         didSet {
+            // Anything but the app's own pick is you navigating: the pane from the last
+            // run is no longer wanted.
+            if !isAutoSelecting { launchPane = nil }
             // Refreshes can change selection in a background or covered window.
             // Only a visible result or an explicit navigation action is read.
             markVisibleAgentRead()
@@ -209,12 +212,37 @@ final class AppModel: ObservableObject {
             noteVisibleAttachSessions()
             if selectedPane != oldValue { widenSpaceFilterToSelectedPane() }
             if let pane = selectedPane, pane != oldValue {
-                recordRecentPane(pane)
+                // Not while the last run's pane is awaited: the app's own pick would
+                // push it out of the recent list, and a quit now would forget it.
+                if !(isAutoSelecting && launchPane != nil) { recordRecentPane(pane) }
                 snapPaneViewportToBottom(pane)
                 refreshSelectedTabLayout()
             }
             synchronizeConversationHistory()
         }
+    }
+
+    /// The pane that was open when the app last quit, until its device reports or you
+    /// open something yourself.
+    private var launchPane: PaneRef?
+    private var isAutoSelecting = false
+
+    /// A selection the app makes on its own (a focused pane, the first agent), as opposed to
+    /// one you make.
+    func autoSelectPane(_ ref: PaneRef?) {
+        isAutoSelecting = true
+        selectedPane = ref
+        isAutoSelecting = false
+    }
+
+    /// Opens the pane from the last run once its device's snapshot has it. Not if you have
+    /// opened something since, or a device filter excludes it; a snapshot without it ends
+    /// the wait.
+    func restoreLaunchPane(deviceID: UUID, paneIDs: Set<String>) {
+        guard let launch = launchPane, launch.deviceID == deviceID else { return }
+        launchPane = nil
+        guard paneIDs.contains(launch.paneID), deviceFilter == nil || deviceFilter == deviceID else { return }
+        autoSelectPane(launch)
     }
 
     /// Selecting a pane begins at its live origin viewport. Explicit history
@@ -463,7 +491,9 @@ final class AppModel: ObservableObject {
         unreadAgents = attention.unread
         completionTrackers = attention.trackers
         self.recentPanesDefaults = recentPanesDefaults
-        recentPanes = RecentPanes.load(from: recentPanesDefaults)
+        let savedRecent = RecentPanes.load(from: recentPanesDefaults)
+        recentPanes = savedRecent
+        launchPane = savedRecent.first.map { PaneRef(deviceID: $0.deviceID, paneID: $0.paneID) }
         let loaded = deviceStore.load()
         devices = loaded
         // Restore the device filter only if that device still exists;
@@ -2486,12 +2516,13 @@ final class AppModel: ObservableObject {
             }
             if let selected = selectedPane, selected.deviceID == deviceID,
                !paneIDs.contains(selected.paneID) {
-                selectedPane = nil
+                autoSelectPane(nil)
             }
             if let space = selectedSpace, space.deviceID == deviceID,
                !snapshot.workspaces.contains(where: { $0.workspaceID == space.workspaceID }) {
                 selectedSpace = nil
             }
+            restoreLaunchPane(deviceID: deviceID, paneIDs: paneIDs)
             if selectedPane == nil {
                 if let focusedPaneID = snapshot.focusedPaneID,
                    paneIDs.contains(focusedPaneID),
@@ -2501,11 +2532,11 @@ final class AppModel: ObservableObject {
                         || selectedAttachedEntry.map({
                             $0.ref == focused && $0.workspaceID == selectedSpace?.workspaceID
                         }) == true {
-                        selectedPane = focused
+                        autoSelectPane(focused)
                     }
                 }
                 if selectedPane == nil {
-                    selectedPane = preferredVisibleAgent()?.ref ?? firstVisiblePaneRef
+                    autoSelectPane(preferredVisibleAgent()?.ref ?? firstVisiblePaneRef)
                 }
             }
             return true
